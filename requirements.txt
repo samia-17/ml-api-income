@@ -1,0 +1,5 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pandas
+numpy
+scikit-learn   # use the SAME version you trained with (run: pip show scikit-learn)

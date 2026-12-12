@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Income Predictor</title>
+<style>
+  /* ====== THEME: pink accent on black / white. Edit these values to tweak the colors ====== */
+  :root {
+    --bg:#0a0a0a; --surface:#141414; --surface-2:#1c1c1c; --border:#2c2c2c;
+    --text:#f5f5f5; --muted:#a3a3a3; --accent:#ff4da6; --accent-ink:#0a0a0a;
+    --good:#ff4da6; --bad:#ff5a5f;
+    --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg:#ffffff; --surface:#fff5fa; --surface-2:#ffe8f3; --border:#f3c6dc;
+    --text:#1a1a1a; --muted:#6b6b6b; --accent:#e6007e; --accent-ink:#ffffff;
+    --good:#e6007e; --bad:#d92d20;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg:#ffffff; --surface:#fff5fa; --surface-2:#ffe8f3; --border:#f3c6dc;
+    --text:#1a1a1a; --muted:#6b6b6b; --accent:#e6007e; --accent-ink:#ffffff;
+    --good:#e6007e; --bad:#d92d20;
+  }
+  .theme-btn { position: fixed; top: 16px; right: 16px; background: var(--surface); color: var(--accent);
+               border: 1px solid var(--border); border-radius: 999px; padding: 7px 14px; cursor: pointer; font: inherit; }
+  .theme-btn:hover { border-color: var(--accent); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); line-height: 1.5; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 40px 20px 60px; }
+  h1 { margin: 0 0 4px; font-size: 1.9rem; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+  .tab { background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 9px 16px;
+         border-radius: 999px; cursor: pointer; font: inherit; }
+  .tab:hover { color: var(--accent); border-color: var(--accent); }
+  .tab.active { color: var(--accent); border-color: var(--accent); background: var(--surface); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
+  .chip { font-size: .8rem; color: var(--accent); border: 1px solid var(--border); background: var(--surface-2);
+          padding: 3px 10px; border-radius: 999px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin: 20px 0; }
+  label { display: block; font-size: .82rem; color: var(--muted); margin-bottom: 4px; }
+  input, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+                  border-radius: 8px; padding: 9px 10px; font: inherit; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  button.btn { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 20px; border: 1px solid var(--accent); }
+  .primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .primary:hover { opacity: .9; }
+  .ghost { background: transparent; color: var(--accent); }
+  .ghost:hover { background: var(--surface-2); }
+  #result { margin-top: 22px; display: none; }
+  .verdict { font-size: 1.6rem; font-weight: 700; margin: 0; }
+  .verdict small { color: var(--muted); font-size: .9rem; font-weight: 400; margin-left: 8px; }
+  .bars { margin-top: 14px; display: grid; gap: 8px; }
+  .bar-row { display: grid; grid-template-columns: 130px 1fr 56px; gap: 10px; align-items: center; font-size: .88rem; }
+  .track { height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; }
+  .fill { height: 100%; background: var(--accent); border-radius: 99px; }
+  .error { color: var(--bad); margin-top: 14px; display: none; }
+  .foot { margin-top: 26px; color: var(--muted); font-size: .85rem; }
+  .foot a { color: var(--accent); }
+</style>
+</head>
+<body>
+<button class="theme-btn" id="theme" type="button">Light / Dark</button>
+<div class="wrap">
+  <h1>Income <span>Predictor</span></h1>
+  <p class="sub">Fill in the details and see whether the predicted income is above $50K.</p>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="card">
+    <h2 id="title" style="margin:0 0 4px"></h2>
+    <div id="desc" class="sub" style="margin:0"></div>
+    <div class="meta" id="meta"></div>
+
+    <div class="grid" id="form"></div>
+
+    <div class="actions">
+      <button class="btn primary" id="predict">Predict</button>
+      <button class="btn ghost" id="example">Use example values</button>
+    </div>
+    <div class="error" id="error"></div>
+
+    <div id="result">
+      <p class="verdict" id="label"></p>
+      <div class="bars" id="bars"></div>
+    </div>
+  </div>
+
+  <p class="foot">API docs: <a href="/docs">/docs</a></p>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let tasks = [], current = null, schema = null;
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || res.statusText);
+  return data;
+}
+
+function chip(text) {
+  const s = document.createElement("span");
+  s.className = "chip"; s.textContent = text; return s;
+}
+
+function renderTabs() {
+  $("tabs").style.display = tasks.length > 1 ? "flex" : "none";
+  $("tabs").replaceChildren(...tasks.map((t) => {
+    const b = document.createElement("button");
+    b.className = "tab" + (current && current.task === t.task ? " active" : "");
+    b.textContent = t.title;
+    b.onclick = () => select(t.task);
+    return b;
+  }));
+}
+
+function fieldEl(name, spec) {
+  const wrap = document.createElement("div");
+  const lab = document.createElement("label");
+  lab.textContent = name; lab.htmlFor = "f_" + name;
+  let input;
+  if (spec.type === "number") {
+    input = document.createElement("input");
+    input.type = "number"; input.step = "any";
+    input.placeholder = `${fmt(spec.min)} – ${fmt(spec.max)}`;
+  } else {
+    input = document.createElement("select");
+    spec.options.forEach((o) => {
+      const opt = document.createElement("option");
+      opt.value = o; opt.textContent = o; input.appendChild(opt);
+    });
+  }
+  input.id = "f_" + name; input.dataset.name = name;
+  wrap.append(lab, input);
+  return wrap;
+}
+
+const fmt = (n) => (Math.abs(n) >= 100 ? Math.round(n) : Number(n.toPrecision(3)));
+
+async function select(task) {
+  current = tasks.find((t) => t.task === task);
+  $("title").textContent = current.title;
+  $("desc").textContent = current.description;
+  const m = current.metrics || {};
+  $("meta").replaceChildren(
+    chip(current.model),
+    ...Object.entries(m).map(([k, v]) => chip(`${k}: ${typeof v === "number" ? v.toFixed(3) : v}`))
+  );
+  schema = await api(`/api/schema/${task}`);
+  $("form").replaceChildren(...schema.features.map((f) => fieldEl(f, schema.fields[f])));
+  $("result").style.display = "none"; $("error").style.display = "none";
+  renderTabs();
+}
+
+function fillExample() {
+  schema.features.forEach((f) => {
+    const spec = schema.fields[f], el = $("f_" + f);
+    el.value = spec.type === "number" ? spec.default : spec.options[0];
+  });
+}
+
+function showError(msg) { const e = $("error"); e.textContent = msg; e.style.display = "block"; }
+
+async function predict() {
+  $("error").style.display = "none";
+  const values = {};
+  document.querySelectorAll("#form [data-name]").forEach((el) => { values[el.dataset.name] = el.value; });
+  try {
+    const r = await api(`/api/predict/${current.task}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values }),
+    });
+    const lab = $("label");
+    lab.replaceChildren(document.createTextNode(r.label));
+    const small = document.createElement("small");
+    small.textContent = `${(r.confidence * 100).toFixed(1)}% confidence`;
+    lab.appendChild(small);
+    lab.style.color = (current.kind === "binary" && /churn/i.test(r.label)) ? "var(--bad)" : "var(--good)";
+    const rows = Object.entries(r.probabilities).sort((a, b) => b[1] - a[1]).map(([k, v]) => {
+      const row = document.createElement("div"); row.className = "bar-row";
+      const name = document.createElement("span"); name.textContent = k;
+      const track = document.createElement("div"); track.className = "track";
+      const fill = document.createElement("div"); fill.className = "fill"; fill.style.width = (v * 100) + "%";
+      track.appendChild(fill);
+      const pct = document.createElement("span"); pct.textContent = (v * 100).toFixed(1) + "%";
+      row.append(name, track, pct); return row;
+    });
+    $("bars").replaceChildren(...rows);
+    $("result").style.display = "block";
+  } catch (e) { showError(e.message); }
+}
+
+$("theme").onclick = () => {
+  const root = document.documentElement;
+  const isLight = root.dataset.theme
+    ? root.dataset.theme === "light"
+    : window.matchMedia("(prefers-color-scheme: light)").matches;
+  root.dataset.theme = isLight ? "dark" : "light";
+};
+$("predict").onclick = predict;
+$("example").onclick = fillExample;
+
+(async () => {
+  try {
+    tasks = await api("/api/tasks");
+    if (!tasks.length) { showError("No models found. Run the notebooks to create the files inside /models."); return; }
+    renderTabs(); await select(tasks[0].task); fillExample();
+  } catch (e) { showError(e.message); }
+})();
+</script>
+</body>
+</html>
